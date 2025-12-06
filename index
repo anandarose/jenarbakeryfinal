@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem ERP - Jenar Bakery (Final)</title>
+    
+    <!-- Frameworks -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background-color: white; }
+            #simulation-result { box-shadow: none; border: none; }
+            aside { display: none; }
+            main { margin: 0; padding: 0; width: 100%; }
+        }
+        
+        .scroller::-webkit-scrollbar { width: 6px; height: 6px; }
+        .scroller::-webkit-scrollbar-thumb { background-color: #ec4899; border-radius: 4px; }
+    </style>
+</head>
+<body class="bg-pink-50 text-gray-800 h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- SIDEBAR -->
+    <aside class="w-full md:w-64 bg-white border-r border-gray-200 flex-shrink-0 flex flex-col no-print z-20">
+        <div class="p-6 border-b border-pink-100">
+            <h1 class="text-2xl font-bold text-pink-600"><i class="fas fa-bread-slice mr-2"></i>Jenar Bakery</h1>
+            <p class="text-xs text-gray-500 mt-1 font-semibold">Final Project - Group C</p>
+        </div>
+        
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item w-full text-left px-4 py-3 rounded-lg bg-pink-50 text-pink-700 font-medium transition">
+                <i class="fas fa-cash-register w-6"></i> Kasir & Pesanan
+            </button>
+            <button onclick="switchTab('report')" id="nav-report" class="nav-item w-full text-left px-4 py-3 rounded-lg hover:bg-pink-50 text-gray-600 font-medium transition">
+                <i class="fas fa-chart-pie w-6"></i> Laporan Keuangan
+            </button>
+            <button onclick="switchTab('orders')" id="nav-orders" class="nav-item w-full text-left px-4 py-3 rounded-lg hover:bg-pink-50 text-gray-600 font-medium transition">
+                <i class="fas fa-file-invoice w-6"></i> Riwayat Transaksi
+            </button>
+            <button onclick="switchTab('inventory')" id="nav-inventory" class="nav-item w-full text-left px-4 py-3 rounded-lg hover:bg-pink-50 text-gray-600 font-medium transition">
+                <i class="fas fa-boxes w-6"></i> Data Bahan Baku
+            </button>
+            <button onclick="switchTab('recipes')" id="nav-recipes" class="nav-item w-full text-left px-4 py-3 rounded-lg hover:bg-pink-50 text-gray-600 font-medium transition">
+                <i class="fas fa-book-open w-6"></i> Manajemen Resep
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-gray-100 space-y-2">
+            <button onclick="exportToExcel()" class="w-full py-2 px-4 bg-green-600 hover:bg-green-700 text-white text-sm rounded shadow transition font-bold">
+                <i class="fas fa-file-excel mr-2"></i> Export Excel
+            </button>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 overflow-y-auto scroller p-4 md:p-8 relative">
+        
+        <!-- 1. INVENTORY SECTION -->
+        <section id="inventory-section" class="hidden space-y-6">
+            <div class="flex justify-between items-center flex-wrap gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Inventory Bahan Baku</h2>
+                    <p class="text-sm text-gray-500">Manajemen stok dengan konversi satuan otomatis.</p>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="search-inventory" onkeyup="renderInventory()" placeholder="Cari bahan..." class="px-4 py-2 border rounded-lg text-sm focus:ring-pink-500 focus:border-pink-500">
+                    <button onclick="openMaterialModal()" class="bg-pink-600 text-white px-4 py-2 rounded-lg hover:bg-pink-700 transition text-sm font-bold shadow-sm">
+                        <i class="fas fa-plus mr-2"></i>Beli Bahan Baru
+                    </button>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-50 text-gray-600 text-xs uppercase tracking-wider">
+                        <tr>
+                            <th class="p-4 border-b">Nama Bahan</th>
+                            <th class="p-4 border-b">Stok (Terkecil)</th>
+                            <th class="p-4 border-b text-right">Harga Modal (Per Gram/ml)</th>
+                            <th class="p-4 border-b text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inventory-table-body" class="text-sm divide-y divide-gray-100"></tbody>
+                </table>
+                <div id="empty-inventory" class="p-8 text-center text-gray-400 hidden">Belum ada data.</div>
+            </div>
+        </section>
+
+        <!-- 2. RECIPE SECTION -->
+        <section id="recipes-section" class="hidden space-y-6">
+            <div class="flex justify-between items-center flex-wrap gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-gray-800">Manajemen Resep & HPP</h2>
+                    <p class="text-sm text-gray-500">Include Overhead Cost (Listrik/Gas/Tenaga).</p>
+                </div>
+                <div class="flex gap-2">
+                    <!-- Tombol Set Standar Overhead diperbaiki menggunakan Modal -->
+                    <button onclick="openSettingsModal()" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700 transition text-sm font-bold shadow-sm" title="Atur Biaya Standar">
+                        <i class="fas fa-cog mr-2"></i>Set Standar Overhead
+                    </button>
+                    <button onclick="openRecipeModal()" class="bg-pink-600 text-white px-4 py-2 rounded-lg hover:bg-pink-700 transition text-sm font-bold shadow-sm">
+                        <i class="fas fa-plus mr-2"></i>Buat Resep Baru
+                    </button>
+                </div>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="recipe-grid"></div>
+            <div id="empty-recipes" class="p-12 text-center text-gray-400 border-2 border-dashed border-gray-200 rounded-xl hidden">Belum ada resep.</div>
+        </section>
+
+        <!-- 3. KASIR / ORDER SECTION -->
+        <section id="dashboard-section" class="space-y-6">
+            <header class="mb-4 no-print">
+                <h2 class="text-2xl font-bold text-gray-800">Kasir / Pemesanan</h2>
+                <p class="text-sm text-gray-500">Input pesanan, diskon otomatis > 500rb, dan metode pembayaran.</p>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 no-print">
+                <!-- FORM -->
+                <div class="lg:col-span-1 space-y-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                        <h3 class="font-bold text-gray-700 mb-3 border-b pb-2"><i class="fas fa-user-circle mr-2"></i>Data Pelanggan</h3>
+                        <div class="space-y-3">
+                            <input type="text" id="order-customer" class="w-full border p-2 rounded text-sm focus:border-pink-500 outline-none" placeholder="Nama Pemesan">
+                            <input type="date" id="order-date" class="w-full border p-2 rounded text-sm focus:border-pink-500 outline-none">
+                            <select id="order-payment" class="w-full border p-2 rounded text-sm bg-white">
+                                <option value="Cash">Tunai (Cash)</option>
+                                <option value="QRIS">QRIS / E-Wallet</option>
+                                <option value="Debit">Debit / Transfer</option>
+                            </select>
+                            <textarea id="order-notes" class="w-full border p-2 rounded text-sm h-20 resize-none" placeholder="Catatan Khusus (Notes)..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200">
+                        <h3 class="font-bold text-gray-700 mb-3 border-b pb-2"><i class="fas fa-cart-plus mr-2"></i>Input Produk</h3>
+                        <div class="space-y-3">
+                            <select id="cart-product-select" class="w-full border p-2 rounded text-sm bg-white">
+                                <option value="">-- Pilih Produk --</option>
+                            </select>
+                            <div class="flex gap-2">
+                                <input type="number" id="cart-qty" min="1" value="1" class="w-full border p-2 rounded text-sm">
+                                <button onclick="addToCart()" class="bg-pink-600 text-white px-4 py-2 rounded text-sm font-bold hover:bg-pink-700">Tambah</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- CART -->
+                <div class="lg:col-span-2 flex flex-col h-full">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-gray-200 flex-1 flex flex-col">
+                        <div class="flex justify-between items-center mb-4 border-b pb-2">
+                            <h3 class="font-bold text-gray-700">Keranjang Belanja</h3>
+                            <button onclick="clearCart()" class="text-xs text-red-500 hover:text-red-700">Reset</button>
+                        </div>
+                        <div class="flex-1 overflow-y-auto min-h-[200px] mb-4 bg-gray-50 rounded p-2">
+                            <table class="w-full text-sm text-left">
+                                <thead class="text-gray-500 border-b"><tr><th>Produk</th><th class="text-center">Qty</th><th class="text-right">Harga</th><th class="text-right">Total</th><th></th></tr></thead>
+                                <tbody id="cart-table-body"></tbody>
+                            </table>
+                            <div id="empty-cart-msg" class="text-center text-gray-400 mt-10">Keranjang kosong.</div>
+                        </div>
+                        <div class="border-t pt-4 space-y-1">
+                            <div class="flex justify-between text-sm text-gray-600"><span>Subtotal:</span><span id="cart-subtotal">Rp 0</span></div>
+                            <div class="flex justify-between text-sm text-green-600 font-bold"><span>Diskon (10% > 500rb):</span><span id="cart-discount">-Rp 0</span></div>
+                            <div class="flex justify-between text-xl font-bold text-gray-800 mt-2"><span>Total Bayar:</span><span id="cart-final-total">Rp 0</span></div>
+                            <button onclick="processCheckout()" class="w-full bg-emerald-600 text-white py-3 rounded-lg font-bold mt-4 hover:bg-emerald-700 shadow-lg">PROSES PEMBAYARAN</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- INVOICE PREVIEW -->
+            <div id="simulation-result" class="hidden bg-white p-8 rounded-xl shadow-lg border border-gray-200 mt-6 relative">
+                <div class="flex justify-between items-start mb-6 border-b pb-4">
+                    <div>
+                        <h1 class="text-3xl font-bold text-pink-600">INVOICE</h1>
+                        <p class="text-sm text-gray-500">Jenar Bakery - Fresh From Oven</p>
+                    </div>
+                    <div class="text-right text-sm">
+                        <p>No: <span id="inv-no" class="font-bold">#001</span></p>
+                        <p>Tgl: <span id="inv-date"></span></p>
+                        <p>Metode: <span id="inv-payment" class="font-bold bg-gray-100 px-2 rounded"></span></p>
+                    </div>
+                </div>
+                
+                <div class="mb-6 grid grid-cols-2 gap-4 text-sm">
+                    <div>
+                        <p class="text-gray-500">Kepada Yth:</p>
+                        <p class="font-bold text-lg" id="inv-customer"></p>
+                    </div>
+                    <div>
+                        <p class="text-gray-500">Catatan:</p>
+                        <p class="italic text-gray-600" id="inv-notes">-</p>
+                    </div>
+                </div>
+
+                <table class="w-full text-sm border-b mb-4">
+                    <thead class="bg-gray-100"><tr><th class="p-2 text-left">Item</th><th class="p-2 text-center">Qty</th><th class="p-2 text-right">Harga</th><th class="p-2 text-right">Subtotal</th></tr></thead>
+                    <tbody id="inv-items"></tbody>
+                </table>
+
+                <div class="flex justify-end">
+                    <div class="w-1/2 space-y-2 text-right text-sm">
+                        <div class="flex justify-between"><span>Subtotal</span><span id="inv-subtotal"></span></div>
+                        <div class="flex justify-between text-green-600"><span>Diskon</span><span id="inv-discount"></span></div>
+                        <div class="flex justify-between font-bold text-xl border-t pt-2"><span>Total</span><span id="inv-total"></span></div>
+                    </div>
+                </div>
+
+                <div class="mt-8 flex justify-end gap-3 no-print">
+                    <button onclick="window.print()" class="px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700"><i class="fas fa-print mr-2"></i>Cetak</button>
+                    <button onclick="cancelCheckout()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Batal</button>
+                    <button onclick="saveOrderFinal()" class="px-4 py-2 bg-pink-600 text-white rounded hover:bg-pink-700 shadow"><i class="fas fa-save mr-2"></i>Simpan & Kurangi Stok</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. LAPORAN BULANAN (NEW) -->
+        <section id="report-section" class="hidden space-y-6">
+            <h2 class="text-2xl font-bold text-gray-800">Laporan Keuangan Bulanan</h2>
+            <div class="bg-white p-6 rounded-xl shadow-sm border">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-gray-800 text-white">
+                            <tr>
+                                <th class="p-3 rounded-tl-lg">Bulan</th>
+                                <th class="p-3 text-center">Total Pesanan</th>
+                                <th class="p-3 text-right">Total Omset (Revenue)</th>
+                                <th class="p-3 text-right">Total HPP + Diskon (Cost)</th>
+                                <th class="p-3 text-right rounded-tr-lg">Profit Bersih</th>
+                            </tr>
+                        </thead>
+                        <tbody id="report-table-body"></tbody>
+                        <tfoot class="bg-gray-100 font-bold">
+                            <tr>
+                                <td class="p-3">GRAND TOTAL</td>
+                                <td class="p-3 text-center" id="grand-qty">0</td>
+                                <td class="p-3 text-right text-blue-600" id="grand-revenue">Rp 0</td>
+                                <td class="p-3 text-right text-red-600" id="grand-cost">Rp 0</td>
+                                <td class="p-3 text-right text-green-600 text-lg" id="grand-profit">Rp 0</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. RIWAYAT (ORDERS) -->
+        <section id="orders-section" class="hidden space-y-6">
+            <h2 class="text-2xl font-bold text-gray-800">Riwayat Pesanan</h2>
+            <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50"><tr><th class="p-4">Tanggal</th><th class="p-4">Customer</th><th class="p-4">Metode</th><th class="p-4 text-right">Total</th><th class="p-4 text-center">Status</th><th class="p-4 text-center">Aksi</th></tr></thead>
+                    <tbody id="orders-table-body"></tbody>
+                </table>
+                <div id="empty-orders" class="p-8 text-center text-gray-400 hidden">Belum ada transaksi.</div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- MODAL: SETTINGS (NEW: PENGGANTI PROMPT) -->
+    <div id="modal-settings" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-sm p-6">
+            <h3 class="text-lg font-bold mb-2">Pengaturan Standar</h3>
+            <p class="text-sm text-gray-500 mb-4">Atur biaya default untuk mempercepat input resep.</p>
+            <form onsubmit="saveSettings(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Overhead per Unit (Rp)</label>
+                    <input type="number" id="set-overhead" required class="w-full border p-2 rounded focus:ring-pink-500 focus:border-pink-500" placeholder="500">
+                    <p class="text-xs text-gray-400 mt-1">Biaya Listrik, Gas, & Tenaga rata-rata per pcs.</p>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-settings')" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-gray-800 text-white rounded hover:bg-gray-900">Simpan Pengaturan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: BAHAN BAKU (ADD/EDIT) -->
+    <div id="modal-material" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6">
+            <h3 class="text-lg font-bold mb-4" id="mat-modal-title">Tambah Bahan Baku</h3>
+            <form onsubmit="saveMaterial(event)" class="space-y-4">
+                <input type="hidden" id="mat-id">
+                <input type="text" id="mat-name" required class="w-full border p-2 rounded" placeholder="Nama Bahan (Misal: Tepung)">
+                
+                <div class="bg-blue-50 p-3 rounded text-sm border border-blue-100">
+                    <p class="font-bold text-blue-700 mb-2">Konversi Satuan Beli:</p>
+                    <div class="grid grid-cols-2 gap-2 mb-2">
+                        <div>
+                            <label class="text-xs text-gray-500">Jumlah Beli</label>
+                            <input type="number" id="mat-buy-qty" step="0.1" class="w-full border p-1 rounded" placeholder="Contoh: 1">
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-500">Satuan Beli</label>
+                            <select id="mat-buy-unit" class="w-full border p-1 rounded">
+                                <option value="kg">Kg</option>
+                                <option value="sak">Sak (25kg)</option>
+                                <option value="liter">Liter</option>
+                                <option value="gram">Gram/ml (Kecil)</option>
+                                <option value="pcs">Pcs/Butir</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs text-gray-500">Harga Beli Total (Rp)</label>
+                        <input type="number" id="mat-buy-price" class="w-full border p-1 rounded" placeholder="Contoh: 12000">
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="toggleModal('modal-material')" class="px-4 py-2 text-gray-600 bg-gray-100 rounded">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-pink-600 text-white rounded hover:bg-pink-700">Simpan Bahan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: RESEP (ADD/EDIT) -->
+    <div id="modal-recipe" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto">
+            <h3 class="text-lg font-bold mb-4" id="rec-modal-title">Buat Resep Baru</h3>
+            <form onsubmit="saveRecipe(event)" class="space-y-4">
+                <input type="hidden" id="rec-id">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-xs font-bold text-gray-500">Nama Produk</label>
+                        <input type="text" id="rec-name" required class="w-full border p-2 rounded" placeholder="Nama Kue...">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-500">Biaya Overhead (Listrik/Gas/Tenaga)</label>
+                        <input type="number" id="rec-fixed-cost" class="w-full border p-2 rounded bg-gray-50" placeholder="Auto-fill dari Standar">
+                        <p class="text-[10px] text-gray-400 mt-1">*Bisa diubah jika perlu. Default diambil dari Set Standar.</p>
+                    </div>
+                </div>
+                
+                <div class="border-t border-b py-4 my-2">
+                    <label class="block text-sm font-medium mb-2">Komposisi Bahan (Gram/Pcs/Ml)</label>
+                    <div id="recipe-ingredients-list" class="space-y-2 mb-2"></div>
+                    <button type="button" onclick="addIngredientRow()" class="text-sm text-pink-600 font-bold"><i class="fas fa-plus-circle"></i> Tambah Bahan</button>
+                </div>
+
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('modal-recipe')" class="px-4 py-2 text-gray-600 bg-gray-100 rounded">Batal</button>
+                    <button type="submit" class="px-4 py-2 bg-pink-600 text-white rounded hover:bg-pink-700">Simpan Resep</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- DATALIST -->
+    <datalist id="material-list"></datalist>
+
+    <script>
+        // --- STATE ---
+        let materials = [];
+        let recipes = [];
+        let orders = [];
+        let cart = [];
+        let currentCheckoutData = null;
+        let globalOverhead = 0; 
+
+        // --- LOCAL STORAGE ---
+        function saveData() {
+            localStorage.setItem('jb_materials', JSON.stringify(materials));
+            localStorage.setItem('jb_recipes', JSON.stringify(recipes));
+            localStorage.setItem('jb_orders', JSON.stringify(orders));
+            localStorage.setItem('jb_overhead', globalOverhead);
+        }
+        function loadData() {
+            materials = JSON.parse(localStorage.getItem('jb_materials') || '[]');
+            recipes = JSON.parse(localStorage.getItem('jb_recipes') || '[]');
+            orders = JSON.parse(localStorage.getItem('jb_orders') || '[]');
+            globalOverhead = parseFloat(localStorage.getItem('jb_overhead') || '0');
+        }
+
+        // --- INIT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            renderInventory(); renderRecipes(); renderOrders(); renderReport();
+            updateDatalist(); updateCartDropdown();
+            document.getElementById('order-date').valueAsDate = new Date();
+        });
+
+        // --- HELPERS ---
+        const fmtMoney = (n) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(n || 0);
+        const generateId = () => '_' + Math.random().toString(36).substr(2, 9);
+        const switchTab = (id) => {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(id + '-section').classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.replace('bg-pink-50', 'hover:bg-pink-50'));
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.replace('text-pink-700', 'text-gray-600'));
+            const btn = document.getElementById('nav-' + id);
+            btn.classList.add('bg-pink-50', 'text-pink-700');
+            btn.classList.remove('text-gray-600');
+        };
+        const toggleModal = (id) => document.getElementById(id).classList.toggle('hidden');
+
+        // --- 0. SETTINGS (MODAL FIX) ---
+        function openSettingsModal() {
+            document.getElementById('set-overhead').value = globalOverhead;
+            toggleModal('modal-settings');
+        }
+
+        function saveSettings(e) {
+            e.preventDefault();
+            globalOverhead = parseFloat(document.getElementById('set-overhead').value) || 0;
+            saveData();
+            toggleModal('modal-settings');
+            alert('Pengaturan tersimpan!');
+        }
+
+        // --- 1. INVENTORY ---
+        function openMaterialModal(id = null) {
+            document.getElementById('mat-id').value = id || '';
+            document.getElementById('mat-modal-title').innerText = id ? 'Edit Bahan Baku' : 'Tambah Bahan Baku';
+            if (id) {
+                const m = materials.find(x => x.id === id);
+                document.getElementById('mat-name').value = m.name;
+                document.getElementById('mat-buy-qty').value = 1;
+                document.getElementById('mat-buy-unit').value = 'gram';
+                document.getElementById('mat-buy-price').value = m.price; 
+            } else {
+                document.getElementById('mat-name').value = '';
+                document.getElementById('mat-buy-qty').value = '';
+                document.getElementById('mat-buy-price').value = '';
+            }
+            toggleModal('modal-material');
+        }
+
+        function saveMaterial(e) {
+            e.preventDefault();
+            const id = document.getElementById('mat-id').value;
+            const name = document.getElementById('mat-name').value;
+            const buyQty = parseFloat(document.getElementById('mat-buy-qty').value);
+            const buyUnit = document.getElementById('mat-buy-unit').value;
+            const buyPrice = parseFloat(document.getElementById('mat-buy-price').value);
+
+            let multiplier = 1;
+            if (buyUnit === 'kg') multiplier = 1000;
+            if (buyUnit === 'liter') multiplier = 1000;
+            if (buyUnit === 'sak') multiplier = 25000; 
+
+            const totalSmallUnit = buyQty * multiplier;
+            const pricePerSmallUnit = buyPrice / totalSmallUnit;
+
+            if (id) {
+                const idx = materials.findIndex(x => x.id === id);
+                materials[idx].name = name;
+                materials[idx].price = pricePerSmallUnit;
+                 materials[idx].stock = totalSmallUnit; 
+            } else {
+                materials.push({
+                    id: generateId(), name: name, stock: totalSmallUnit,
+                    unit: (buyUnit === 'pcs') ? 'pcs' : 'gram/ml', price: pricePerSmallUnit
+                });
+            }
+            saveData(); renderInventory(); updateDatalist(); toggleModal('modal-material');
+        }
+
+        function renderInventory() {
+            const q = document.getElementById('search-inventory').value.toLowerCase();
+            const tbody = document.getElementById('inventory-table-body');
+            tbody.innerHTML = '';
+            materials.filter(m => m.name.toLowerCase().includes(q)).forEach(m => {
+                tbody.innerHTML += `
+                    <tr class="hover:bg-pink-50 border-b">
+                        <td class="p-4 font-medium">${m.name}</td>
+                        <td class="p-4">${m.stock.toLocaleString('id-ID')} ${m.unit}</td>
+                        <td class="p-4 text-right text-gray-500">${fmtMoney(m.price)}</td>
+                        <td class="p-4 text-center">
+                            <button onclick="openMaterialModal('${m.id}')" class="text-blue-500 hover:text-blue-700 mr-2"><i class="fas fa-edit"></i></button>
+                            <button onclick="deleteMaterial('${m.id}')" class="text-red-500 hover:text-red-700"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>`;
+            });
+            document.getElementById('empty-inventory').classList.toggle('hidden', materials.length > 0);
+        }
+        function deleteMaterial(id) { if(confirm('Hapus?')) { materials = materials.filter(x => x.id !== id); saveData(); renderInventory(); updateDatalist(); } }
+
+        // --- 2. RECIPE ---
+        function openRecipeModal(id = null) {
+            document.getElementById('rec-id').value = id || '';
+            document.getElementById('rec-modal-title').innerText = id ? 'Edit / Adjust Resep' : 'Buat Resep Baru';
+            document.getElementById('recipe-ingredients-list').innerHTML = '';
+            
+            if (id) {
+                const r = recipes.find(x => x.id === id);
+                document.getElementById('rec-name').value = r.name;
+                document.getElementById('rec-fixed-cost').value = r.fixedCost || 0;
+                r.ingredients.forEach(ing => addIngredientRow(ing.materialId, ing.qty));
+            } else {
+                document.getElementById('rec-name').value = '';
+                document.getElementById('rec-fixed-cost').value = globalOverhead; 
+                addIngredientRow();
+            }
+            toggleModal('modal-recipe');
+        }
+
+        function addIngredientRow(matId = '', qty = '') {
+            const div = document.createElement('div');
+            div.className = 'flex gap-2 items-center';
+            let nameVal = '';
+            if(matId) {
+                const m = materials.find(x => x.id === matId);
+                if(m) nameVal = m.name;
+            }
+            div.innerHTML = `
+                <input list="material-list" value="${nameVal}" class="ing-name flex-1 border p-2 rounded text-sm" placeholder="Ketik bahan..." onchange="validateIng(this)">
+                <input type="hidden" class="ing-id" value="${matId}">
+                <input type="number" class="ing-qty w-24 border p-2 rounded text-sm" placeholder="Jml" value="${qty}" step="0.1">
+                <button type="button" onclick="this.parentElement.remove()" class="text-red-500 px-2"><i class="fas fa-times"></i></button>
+            `;
+            document.getElementById('recipe-ingredients-list').appendChild(div);
+        }
+
+        function saveRecipe(e) {
+            e.preventDefault();
+            const id = document.getElementById('rec-id').value;
+            const name = document.getElementById('rec-name').value;
+            const fixedCost = parseFloat(document.getElementById('rec-fixed-cost').value) || 0;
+            
+            const rows = document.querySelectorAll('#recipe-ingredients-list > div');
+            const ingredients = [];
+            rows.forEach(r => {
+                const mId = r.querySelector('.ing-id').value;
+                const qty = parseFloat(r.querySelector('.ing-qty').value);
+                if(mId && qty) ingredients.push({ materialId: mId, qty });
+            });
+
+            if(ingredients.length === 0) return alert('Bahan tidak boleh kosong');
+            const payload = { id: id || generateId(), name, fixedCost, ingredients };
+
+            if(id) {
+                const idx = recipes.findIndex(x => x.id === id);
+                recipes[idx] = payload;
+            } else {
+                recipes.push(payload);
+            }
+            saveData(); renderRecipes(); updateCartDropdown(); toggleModal('modal-recipe');
+        }
+
+        function renderRecipes() {
+            const grid = document.getElementById('recipe-grid');
+            grid.innerHTML = '';
+            recipes.forEach(r => {
+                let materialCost = 0;
+                r.ingredients.forEach(i => {
+                    const m = materials.find(x => x.id === i.materialId);
+                    if(m) materialCost += m.price * i.qty;
+                });
+                const totalHPP = materialCost + (r.fixedCost || 0); 
+                const sellPrice = totalHPP * 1.6; 
+
+                grid.innerHTML += `
+                    <div class="bg-white p-5 rounded-xl border hover:shadow-md transition relative group">
+                         <button onclick="openRecipeModal('${r.id}')" class="absolute top-4 right-12 text-blue-500 text-xs opacity-0 group-hover:opacity-100"><i class="fas fa-edit"></i> Edit</button>
+                         <button onclick="deleteRecipe('${r.id}')" class="absolute top-4 right-4 text-red-500 text-xs opacity-0 group-hover:opacity-100"><i class="fas fa-trash"></i></button>
+                        <h3 class="font-bold text-gray-800 text-lg mb-1">${r.name}</h3>
+                        <p class="text-xs text-gray-400 mb-3">Overhead: ${fmtMoney(r.fixedCost)}/pcs</p>
+                        <div class="bg-gray-100 p-3 rounded mb-3">
+                            <div class="flex justify-between text-sm"><span>Material</span><span class="font-semibold">${fmtMoney(materialCost)}</span></div>
+                            <div class="flex justify-between text-sm text-pink-600 border-t border-gray-300 mt-1 pt-1"><span>Total HPP</span><span class="font-bold">${fmtMoney(totalHPP)}</span></div>
+                        </div>
+                         <div class="flex justify-between text-sm items-center">
+                             <span class="text-gray-500">Harga Jual (Std)</span>
+                             <span class="font-bold text-lg text-emerald-600">${fmtMoney(sellPrice)}</span>
+                         </div>
+                    </div>`;
+            });
+            document.getElementById('empty-recipes').classList.toggle('hidden', recipes.length > 0);
+        }
+        function deleteRecipe(id) { if(confirm('Hapus resep?')) { recipes = recipes.filter(x => x.id !== id); saveData(); renderRecipes(); } }
+
+        // --- 3. CART & CHECKOUT ---
+        function addToCart() {
+            const id = document.getElementById('cart-product-select').value;
+            const qty = parseInt(document.getElementById('cart-qty').value);
+            if(!id || qty < 1) return;
+            const r = recipes.find(x => x.id === id);
+            
+            const existing = cart.find(x => x.productId === id);
+            if(existing) existing.qty += qty;
+            else cart.push({ productId: id, name: r.name, qty });
+            renderCart();
+        }
+
+        function renderCart() {
+            const tbody = document.getElementById('cart-table-body');
+            tbody.innerHTML = '';
+            let subtotal = 0;
+
+            cart.forEach((item, idx) => {
+                const r = recipes.find(x => x.id === item.productId);
+                let hpp = r.fixedCost || 0;
+                r.ingredients.forEach(i => {
+                    const m = materials.find(mat => mat.id === i.materialId);
+                    if(m) hpp += m.price * i.qty;
+                });
+                const price = hpp * 1.6;
+                const total = price * item.qty;
+                subtotal += total;
+
+                tbody.innerHTML += `
+                    <tr class="border-b">
+                        <td class="py-2">${item.name}</td>
+                        <td class="text-center">${item.qty}</td>
+                        <td class="text-right text-gray-500">${fmtMoney(price)}</td>
+                        <td class="text-right font-medium">${fmtMoney(total)}</td>
+                        <td class="text-center"><button onclick="cart.splice(${idx},1);renderCart()" class="text-red-400"><i class="fas fa-times"></i></button></td>
+                    </tr>`;
+            });
+
+            let discount = 0;
+            if (subtotal > 500000) discount = subtotal * 0.10; 
+            const finalTotal = subtotal - discount;
+
+            document.getElementById('cart-subtotal').innerText = fmtMoney(subtotal);
+            document.getElementById('cart-discount').innerText = discount > 0 ? `-${fmtMoney(discount)}` : 'Rp 0';
+            document.getElementById('cart-final-total').innerText = fmtMoney(finalTotal);
+            document.getElementById('empty-cart-msg').classList.toggle('hidden', cart.length > 0);
+            return { subtotal, discount, finalTotal }; 
+        }
+
+        function clearCart() { cart = []; renderCart(); }
+
+        function processCheckout() {
+            if (cart.length === 0) return alert('Keranjang kosong');
+            const cust = document.getElementById('order-customer').value;
+            if (!cust) return alert('Isi nama pelanggan');
+
+            const calculations = renderCart(); 
+            const notes = document.getElementById('order-notes').value;
+            const payment = document.getElementById('order-payment').value;
+            const date = document.getElementById('order-date').value;
+
+            document.getElementById('inv-no').innerText = '#INV-' + Math.floor(Math.random()*10000);
+            document.getElementById('inv-date').innerText = date;
+            document.getElementById('inv-customer').innerText = cust;
+            document.getElementById('inv-notes').innerText = notes || '-';
+            document.getElementById('inv-payment').innerText = payment;
+
+            const invBody = document.getElementById('inv-items');
+            invBody.innerHTML = '';
+            cart.forEach(item => {
+                 const r = recipes.find(x => x.id === item.productId);
+                 let hpp = r.fixedCost || 0;
+                 r.ingredients.forEach(i => { const m = materials.find(mat => mat.id === i.materialId); if(m) hpp += m.price * i.qty; });
+                 const price = hpp * 1.6;
+                 invBody.innerHTML += `<tr><td class="p-2 border-b">${item.name}</td><td class="p-2 border-b text-center">${item.qty}</td><td class="p-2 border-b text-right">${fmtMoney(price)}</td><td class="p-2 border-b text-right">${fmtMoney(price * item.qty)}</td></tr>`;
+            });
+
+            document.getElementById('inv-subtotal').innerText = fmtMoney(calculations.subtotal);
+            document.getElementById('inv-discount').innerText = fmtMoney(calculations.discount);
+            document.getElementById('inv-total').innerText = fmtMoney(calculations.finalTotal);
+
+            currentCheckoutData = {
+                id: generateId(),
+                date, customer: cust, notes, payment,
+                items: [...cart],
+                subtotal: calculations.subtotal,
+                discount: calculations.discount,
+                total: calculations.finalTotal,
+                totalCost: cart.reduce((acc, item) => {
+                    const r = recipes.find(x => x.id === item.productId);
+                    let unitCost = r.fixedCost || 0;
+                    r.ingredients.forEach(i => { const m = materials.find(mat => mat.id === i.materialId); if(m) unitCost += m.price * i.qty; });
+                    return acc + (unitCost * item.qty);
+                }, 0)
+            };
+            document.getElementById('simulation-result').classList.remove('hidden');
+            document.getElementById('simulation-result').scrollIntoView({behavior:'smooth'});
+        }
+
+        function cancelCheckout() { document.getElementById('simulation-result').classList.add('hidden'); currentCheckoutData = null; }
+
+        function saveOrderFinal() {
+            if(!currentCheckoutData) return;
+            let safe = true;
+            currentCheckoutData.items.forEach(item => {
+                const r = recipes.find(x => x.id === item.productId);
+                r.ingredients.forEach(ing => {
+                    const mIdx = materials.findIndex(m => m.id === ing.materialId);
+                    const needed = ing.qty * item.qty;
+                    if (materials[mIdx].stock < needed) safe = false;
+                });
+            });
+            if(!safe && !confirm('Stok bahan tidak cukup! Tetap paksa simpan? (Stok akan minus)')) return;
+            currentCheckoutData.items.forEach(item => {
+                const r = recipes.find(x => x.id === item.productId);
+                r.ingredients.forEach(ing => {
+                    const mIdx = materials.findIndex(m => m.id === ing.materialId);
+                    materials[mIdx].stock -= (ing.qty * item.qty);
+                });
+            });
+            orders.unshift({ ...currentCheckoutData, status: 'LUNAS' });
+            saveData(); renderInventory(); renderOrders(); renderReport();
+            clearCart(); document.getElementById('order-customer').value = ''; document.getElementById('order-notes').value = '';
+            cancelCheckout(); alert('Transaksi Berhasil Disimpan!');
+        }
+
+        // --- 4. REPORT & 5. ORDERS ---
+        function renderReport() {
+            const tbody = document.getElementById('report-table-body');
+            tbody.innerHTML = '';
+            const monthly = {};
+            orders.forEach(o => {
+                const monthKey = o.date.substring(0, 7);
+                if(!monthly[monthKey]) monthly[monthKey] = { count: 0, revenue: 0, cost: 0 };
+                monthly[monthKey].count += 1; monthly[monthKey].revenue += o.total; monthly[monthKey].cost += (o.totalCost || 0); // Fix NaN bug
+            });
+            let gQty=0, gRev=0, gCost=0;
+            Object.keys(monthly).sort().forEach(m => {
+                const d = monthly[m];
+                const profit = d.revenue - d.cost;
+                const [y, mon] = m.split('-');
+                const monthName = new Date(y, mon-1).toLocaleString('id-ID', { month: 'long', year: 'numeric' });
+                gQty += d.count; gRev += d.revenue; gCost += d.cost;
+                tbody.innerHTML += `<tr class="border-b"><td class="p-3 font-medium">${monthName}</td><td class="p-3 text-center">${d.count} Pesanan</td><td class="p-3 text-right text-blue-600 font-medium">${fmtMoney(d.revenue)}</td><td class="p-3 text-right text-red-500">${fmtMoney(d.cost)}</td><td class="p-3 text-right font-bold text-green-600">${fmtMoney(profit)}</td></tr>`;
+            });
+            document.getElementById('grand-qty').innerText = gQty; document.getElementById('grand-revenue').innerText = fmtMoney(gRev); document.getElementById('grand-cost').innerText = fmtMoney(gCost); document.getElementById('grand-profit').innerText = fmtMoney(gRev - gCost);
+        }
+
+        function renderOrders() {
+            const tbody = document.getElementById('orders-table-body');
+            tbody.innerHTML = '';
+            orders.forEach(o => {
+                tbody.innerHTML += `<tr class="border-b hover:bg-gray-50 text-sm"><td class="p-4">${o.date}</td><td class="p-4 font-bold">${o.customer}<br><span class="text-xs font-normal text-gray-500 italic">${o.notes || ''}</span></td><td class="p-4"><span class="bg-gray-100 px-2 py-1 rounded text-xs">${o.payment}</span></td><td class="p-4 text-right font-bold text-emerald-600">${fmtMoney(o.total)}</td><td class="p-4 text-center text-xs font-bold text-green-600">${o.status}</td><td class="p-4 text-center text-gray-400">Archived</td></tr>`;
+            });
+            document.getElementById('empty-orders').classList.toggle('hidden', orders.length > 0);
+        }
+
+        // --- SHARED ---
+        function updateDatalist() {
+            const dl = document.getElementById('material-list');
+            dl.innerHTML = '';
+            materials.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m.name; opt.setAttribute('data-id', m.id); dl.appendChild(opt);
+            });
+        }
+        function validateIng(input) {
+             const val = input.value;
+             const list = document.getElementById('material-list').options;
+             for(let i=0; i<list.length; i++) { if(list[i].value === val) { input.nextElementSibling.value = list[i].getAttribute('data-id'); return; } }
+             input.nextElementSibling.value = '';
+        }
+        function updateCartDropdown() {
+            const s = document.getElementById('cart-product-select');
+            s.innerHTML = '<option value="">-- Pilih Produk --</option>';
+            recipes.forEach(r => s.innerHTML += `<option value="${r.id}">${r.name}</option>`);
+        }
+        function exportToExcel() {
+             const wb = XLSX.utils.book_new();
+             XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orders), "Raw Data Orders");
+             XLSX.writeFile(wb, "Laporan_JenarBakery.xlsx");
+        }
+    </script>
+</body>
+</html>
